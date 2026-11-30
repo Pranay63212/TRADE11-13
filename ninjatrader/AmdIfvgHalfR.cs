@@ -13,6 +13,8 @@
 using System;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Net;
+using System.Text;
 using NinjaTrader.Cbi;
 using NinjaTrader.Data;
 using NinjaTrader.NinjaScript;
@@ -31,6 +33,28 @@ namespace NinjaTrader.NinjaScript.Strategies
         private int sessBars;
         private bool done;
         private int prevHour = -1;
+        private bool wasLive;
+
+        // Phone alert through ntfy.sh (same app as the Python bot). Never blocks or stops trading.
+        private void Notify(string title, string message)
+        {
+            if (string.IsNullOrWhiteSpace(NtfyTopic) || !wasLive)
+                return;               // no alerts while replaying historical bars
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var wc = new WebClient();
+                wc.Encoding = Encoding.UTF8;
+                wc.Headers.Add("Title", title);
+                wc.UploadStringCompleted += (o, e) =>
+                {
+                    if (e.Error != null) Print("ntfy failed: " + e.Error.Message);
+                    wc.Dispose();
+                };
+                wc.UploadStringAsync(new Uri("https://ntfy.sh/" + NtfyTopic.Trim()), "POST", message);
+            }
+            catch (Exception e) { Print("ntfy failed: " + e.Message); }
+        }
 
         protected override void OnStateChange()
         {
@@ -50,6 +74,16 @@ namespace NinjaTrader.NinjaScript.Strategies
                 CostPoints = 1.0;
                 TargetR = 0.5;
                 MinAsiaBars = 24;
+                NtfyTopic = "";
+            }
+            else if (State == State.Realtime)
+            {
+                wasLive = true;
+                Notify("NinjaTrader bot running", "AmdIfvgHalfR is live on " + Instrument.FullName + ", account " + Account.Name);
+            }
+            else if (State == State.Terminated)
+            {
+                Notify("NinjaTrader bot STOPPED", "AmdIfvgHalfR was disabled or disconnected. Check NinjaTrader.");
             }
             else if (State == State.DataLoaded)
             {
@@ -150,7 +184,9 @@ namespace NinjaTrader.NinjaScript.Strategies
                     Math.Floor(RiskDollars / ((dist + CostPoints) * Instrument.MasterInstrument.PointValue)));
                 if (qty < 1)
                 {
-                    Print(string.Format("{0} NY  setup skipped: stop {1:0.00} pts is too wide for ${2} risk", t, dist, RiskDollars));
+                    string skip = string.Format("{0} NY  setup skipped: stop {1:0.00} pts is too wide for ${2} risk", t, dist, RiskDollars);
+                    Print(skip);
+                    Notify("Bot skipped a setup", skip);
                     return;
                 }
                 double target = goLong ? Close[0] + TargetR * dist : Close[0] - TargetR * dist;
@@ -161,7 +197,22 @@ namespace NinjaTrader.NinjaScript.Strategies
                 SetProfitTarget(sig, CalculationMode.Price, target);
                 if (goLong) EnterLong(qty, sig);
                 else EnterShort(qty, sig);
-                Print(string.Format("{0} NY  ENTER {1} {2} contracts, stop {3}, target {4}", t, sig, qty, stop, target));
+                string msg = string.Format("{0} NY  ENTER {1} {2} contracts, stop {3}, target {4}", t, sig, qty, stop, target);
+                Print(msg);
+                Notify(goLong ? "Bot BUY MNQ" : "Bot SELL MNQ", msg);
+            }
+        }
+
+        protected override void OnExecutionUpdate(Execution execution, string executionId, double price, int quantity,
+            MarketPosition marketPosition, string orderId, DateTime time)
+        {
+            if (execution.Order == null || execution.Order.OrderState != OrderState.Filled)
+                return;
+            if (Position.MarketPosition == MarketPosition.Flat && SystemPerformance.AllTrades.Count > 0)
+            {
+                var tr = SystemPerformance.AllTrades[SystemPerformance.AllTrades.Count - 1];
+                Notify("Bot trade closed", string.Format("{0} {1} MNQ, P&L {2:C} ({3})", tr.Entry.MarketPosition, tr.Quantity,
+                    tr.ProfitCurrency, execution.Order.Name));
             }
         }
 
@@ -190,6 +241,10 @@ namespace NinjaTrader.NinjaScript.Strategies
         [Range(1, int.MaxValue)]
         [Display(Name = "Min 5-min bars in Asian range", Order = 5, GroupName = "Parameters")]
         public int MinAsiaBars { get; set; }
+
+        [NinjaScriptProperty]
+        [Display(Name = "ntfy topic for phone alerts (blank = off)", Order = 6, GroupName = "Parameters")]
+        public string NtfyTopic { get; set; }
         #endregion
     }
 }
