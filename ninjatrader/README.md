@@ -14,5 +14,5 @@
 ## Run on Lucid
 1. Connect NinjaTrader with your Lucid CQG/Tradovate login.
 2. Open an MNQ 5-minute chart. Strategies (right-click chart) -> add `AmdIfvgHalfR`.
-3. Set Account = your Lucid evaluation account, risk 200 (use 150 once funded), then Enabled -> OK.
+3. Set Account = your Lucid evaluation account, risk 200 (same in eval and funded), then Enabled -> OK. Turn the Sim101 copy off so you only get one set of alerts.
 4. Keep the laptop on, plugged in, with sleep off, and NinjaTrader open overnight (setups at 2-5 AM ET).
