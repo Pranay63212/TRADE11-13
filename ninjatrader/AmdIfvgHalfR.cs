@@ -219,7 +219,7 @@ namespace NinjaTrader.NinjaScript.Strategies
         #region Properties
         [NinjaScriptProperty]
         [Range(1, double.MaxValue)]
-        [Display(Name = "Risk $ per trade (eval 200, funded 150)", Order = 1, GroupName = "Parameters")]
+        [Display(Name = "Risk $ per trade (200 in eval and funded)", Order = 1, GroupName = "Parameters")]
         public double RiskDollars { get; set; }
 
         [NinjaScriptProperty]
