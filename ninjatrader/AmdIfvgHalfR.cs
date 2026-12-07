@@ -79,7 +79,11 @@ namespace NinjaTrader.NinjaScript.Strategies
             else if (State == State.Realtime)
             {
                 wasLive = true;
-                Notify("NinjaTrader bot running", "AmdIfvgHalfR is live on " + Instrument.FullName + ", account " + Account.Name);
+                string asia = aBars > 0
+                    ? string.Format("Asian range so far: high {0}, low {1}, {2} bars (needs {3} by midnight).", aHi, aLo, aBars, MinAsiaBars)
+                    : "No Asian range bars yet (it starts at 8:00 PM NY).";
+                Print("AmdIfvgHalfR live. " + asia);
+                Notify("NinjaTrader bot running", "AmdIfvgHalfR is live on " + Instrument.FullName + ", account " + Account.Name + ". " + asia);
             }
             else if (State == State.Terminated)
             {
@@ -135,7 +139,17 @@ namespace NinjaTrader.NinjaScript.Strategies
             }
             // ---- New day starts with the first bar after the Asian window
             if (h < 20 && prevHour >= 20)
+            {
                 ResetDay();
+                if (State == State.Realtime)
+                {
+                    string m = aBars >= MinAsiaBars
+                        ? string.Format("Asian range set: high {0}, low {1} ({2} bars). Watching for a sweep and entry.", aHi, aLo, aBars)
+                        : string.Format("Only {0} Asian range bars (needs {1}). No trade today.", aBars, MinAsiaBars);
+                    Print(t + " NY  " + m);
+                    Notify("Asian range done", m);
+                }
+            }
             prevHour = h;
 
             // ---- End-of-day exit (bar starting 15:50 closes at 15:55)
